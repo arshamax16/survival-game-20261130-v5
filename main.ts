@@ -16,6 +16,13 @@
 // with the v3 browser-playtest finding fixed — sleeping beside a shelter at
 // night now works (wider sleep reach, E priority wolf > sleep > nodes, an
 // explicit Sleep Till Dawn button, and a hover label that says so).
+// v5 hands in the E-sleep + fibre-fixed game: same entrypoint, same dossier
+// shape, with the v4 browser-playtest findings fixed — E pressed against the
+// tent at night now sleeps even while wolves circle the firelight (only a
+// wolf right on top of you still wins the swing), E takes the node the hover
+// label names, fibre tufts are forgiving to click, and the Sleep button's
+// fine print says what is actually missing. The boulder crack counter and
+// the +HP heal float were probed and work as designed — no change there.
 
 import { closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

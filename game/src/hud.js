@@ -33,6 +33,7 @@ export class Hud {
         5: document.getElementById('obj-5'),
       },
       targetLabel: document.getElementById('target-label'),
+      sleepCost: document.querySelector('#craft-sleep .cost'),
     };
     // A quest, once done, stays done: the tick, the strikethrough and the
     // banner fire exactly once, never at random, never before the deed.
@@ -93,12 +94,20 @@ export class Hud {
     }
   }
 
-  updateCraftButtons(inv) {
+  updateCraftButtons(inv, isNight) {
     for (const btn of document.querySelectorAll('#craft button')) {
       const recipe = btn.dataset.recipe;
       // Sleep is not a purchase: it is enabled once a shelter stands, and
       // the click itself says if it is still day.
       btn.disabled = recipe === 'sleep' ? inv.sheltersBuilt < 1 : !inv.canAfford(recipe);
+    }
+    // The sleep button's fine print says what is actually missing — before
+    // any shelter it needs one, with a shelter it only needs the night,
+    // and at night it is ready. (A static "needs a shelter · night" after
+    // the tent was already up was the v4 playtest's misleading label.)
+    if (this.el.sleepCost) {
+      this.el.sleepCost.textContent = inv.sheltersBuilt < 1 ? 'needs a shelter · night'
+        : isNight ? 'sleep till dawn' : 'needs night';
     }
   }
 

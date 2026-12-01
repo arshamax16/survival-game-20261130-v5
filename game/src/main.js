@@ -184,6 +184,18 @@ class Game {
       if (this.interactQueue.length < 2) this.interactQueue.push(clickEvent || null);
       return;
     }
+    // Pressed against the tent at night, E means sleep — even while wolves
+    // circle the firelight 4-7 m out. The v4 order (any wolf inside 7 m
+    // wins) made E-sleep unreachable in real play: a circling wolf always
+    // stole the press, and the button was the only way to sleep. Only a
+    // wolf right on top of you (inside 3 m, about to bite) still wins the
+    // swing first.
+    const shelter = this.world.nearestShelter(this.player.pos, CONFIG.sleepRange);
+    if (shelter && this.state.isNight) {
+      const shelterDist = Math.hypot(shelter.pos.x - this.player.pos.x, shelter.pos.z - this.player.pos.z);
+      const wolfClose = this.wolves.nearestWolf(this.player.pos, CONFIG.wolfImmediateRange);
+      if (shelterDist <= CONFIG.shelterHugRange && !wolfClose) { this.sleep(); return; }
+    }
     // A wolf close by always wins the swing: fighting must never chop the
     // tree standing next to the thing biting you.
     const wolf = this.wolves.nearestWolf(this.player.pos, CONFIG.wolfPriorityRange);
@@ -192,7 +204,6 @@ class Game {
     // fight is won: a wolf in range always gets the swing first, and the
     // shelter's reach (5 m) is wider than its wall (2.2 m), so standing at
     // the campfire still counts as beside the tent.
-    const shelter = this.world.nearestShelter(this.player.pos, CONFIG.sleepRange);
     if (shelter && this.state.isNight) { this.sleep(); return; }
     // A click aims at the thing under the cursor; E takes what the player
     // is looking at first — the label under the crosshair and the swing
@@ -205,6 +216,7 @@ class Game {
       if (aimed === 'handled' || aimed === 'far') return;
       target = aimed;
     }
+    if (!target) target = this.pointerNode();
     if (!target) target = this.centerNode();
     if (!target) target = this.world.nearestGatherable(this.player.pos, CONFIG.gatherRange + CONFIG.gatherRangeSlack);
     if (target) this.swingAt(target);
@@ -219,6 +231,27 @@ class Game {
         this.hud.toast('Sleep at night — press E beside the shelter after dark');
       }
     } else this.tooFarFeedback();
+  }
+
+  // What the mouse points at, in E reach — the node the hover label names.
+  // The label follows the pointer but E used to follow the screen centre,
+  // so the label could promise fibre while the swing took the nearest
+  // stone. E now takes the pointer's node first, then the crosshair's,
+  // then the nearest. Silent when the pointed-at node is out of reach,
+  // exactly like the crosshair path.
+  pointerNode() {
+    if (!this.pointerOnScreen) return null;
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    const hits = this.raycaster.intersectObjects(
+      [this.world.trunks, this.world.canopies, this.world.rockMesh, this.world.tuftMesh, this.world.bushMesh, this.world.berryMesh], false);
+    for (const hit of hits) {
+      const node = this.nodeFromHit(hit);
+      if (!node || !node.alive) continue;
+      if (node.kind === 'bush' && !node.berries.some((b) => !b.taken)) continue;
+      const d = Math.hypot(node.pos.x - this.player.pos.x, node.pos.z - this.player.pos.z) - node.radius;
+      if (d <= CONFIG.gatherRange + CONFIG.gatherRangeSlack) return node;
+    }
+    return null;
   }
 
   // What the crosshair (screen centre) points at, in E reach — the node
@@ -284,7 +317,32 @@ class Game {
       this.tooFarFeedback();
       return 'far';
     }
-    return null;
+    // A fibre tuft is a thin cone — a click a few pixels off it used to
+    // fall through to the nearest stone instead. If the ray hits nothing,
+    // the nearest tuft whose screen spot is close to the click still
+    // counts, as long as it is in reach.
+    return this.nearTuftOnScreen(event);
+  }
+
+  // The live tuft in reach whose projected screen spot is closest to a
+  // click, or null. Only tufts get this slack — pines, boulders and
+  // bushes are big enough to click exactly.
+  nearTuftOnScreen(event) {
+    const px = event.clientX, py = event.clientY;
+    let best = null, bestPx = 45;
+    const v = new THREE.Vector3();
+    for (const t of this.world.tufts) {
+      if (!t.alive) continue;
+      const d = Math.hypot(t.pos.x - this.player.pos.x, t.pos.z - this.player.pos.z) - t.radius;
+      if (d > CONFIG.gatherRange + 0.6) continue;
+      v.set(t.pos.x, t.pos.y + 0.8, t.pos.z).project(this.camera);
+      if (v.z > 1) continue;
+      const sx = (v.x * 0.5 + 0.5) * window.innerWidth;
+      const sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
+      const pd = Math.hypot(sx - px, sy - py);
+      if (pd < bestPx) { bestPx = pd; best = t; }
+    }
+    return best;
   }
 
   // The gatherable record behind a raycast hit on an instanced mesh.
@@ -618,7 +676,7 @@ class Game {
     if (this.started && !this.state.over) {
       this.hud.updateVitals(this.state.health, this.state.hunger, this.state.warmth, this.state.isNight);
       this.hud.updateClock(this.state.day, this.state.timeFrac, this.state.weather);
-      this.hud.updateCraftButtons(this.inventory);
+      this.hud.updateCraftButtons(this.inventory, this.state.isNight);
     }
     this.renderer.render(this.scene, this.camera);
   }
